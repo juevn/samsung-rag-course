@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAG 시스템 설계·평가 과정</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+KR:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 과정 공식 사이트. 차분하고 정확하게, 실습 단위로 빠짐없이
+   IDEA: 지하철 노선도. 1일차 노선과 2일차 노선, 역 하나가 한 교시
+   PICTURE: 첫 화면의 두 노선. 실습 역을 누르면 그 실습 페이지로 간다
+   COLOUR and TYPE: 흰 바탕, 1일차 주황, 2일차 파랑, 메모리 빨강, 평가 초록. Figtree + Noto Sans KR
+   LAYOUT: 상단 메뉴, 노선도 첫 화면, 아래 한 칼럼 본문. 좁은 화면에서 노선은 세로로 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e8ebef);--mute:light-dark(#55606c,#9aa5b1);--rule:light-dark(#dfe3e8,#2a3038);--soft:light-dark(#f4f6f8,#161b22);--red:#e6261f;--blue:#0a5cff;--green:#00a05a;--amber:#ffb400;--code:light-dark(#f2f4f7,#1b2129)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:16px/1.65 'Figtree','Noto Sans KR',sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.1;margin:6px 0 14px;font-weight:800;text-wrap:balance}
+h2{font-size:28px;line-height:1.2;margin:0 0 14px;font-weight:800;text-wrap:balance}
+h3{font-size:19px;margin:26px 0 8px;font-weight:800}
+p{margin:0 0 12px;text-wrap:pretty}
+a{color:var(--blue)}
+code,pre{font-family:'JetBrains Mono',monospace;font-size:14px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;line-height:1.5;margin:8px 0 14px}
+.kicker{font-size:14px;color:var(--mute);font-weight:600}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+.top .in{max-width:1080px;margin:0 auto;padding:10px max(5vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.brand{font-weight:800;font-size:17px;color:var(--ink);text-decoration:none;margin-right:auto}
+.scroll{display:flex;gap:4px;overflow-x:auto}
+.scroll a{flex:none;padding:8px 12px;border-radius:999px;color:var(--ink);text-decoration:none;font-size:15px;font-weight:600}
+.scroll a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.scroll a:hover,.scroll a:focus-visible{outline:2px solid var(--blue)}
+@media(max-width:900px){.top{position:static}}
+.view{display:none}.view.on{display:block}
+.map{margin-top:26px;display:grid;gap:30px}
+.lname{font-weight:800;font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.lname i{display:inline-block;width:22px;height:8px;border-radius:4px;background:var(--c)}
+.line{position:relative;display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));padding:0;margin:0;list-style:none}
+.line::before{content:"";position:absolute;left:4%;right:4%;top:15px;height:8px;border-radius:8px;background:var(--c)}
+.line li{position:relative;text-align:center;padding:0 3px;font-size:13.5px;line-height:1.35}
+.line li a{color:var(--ink);text-decoration:none;font-weight:700;display:block;border-radius:8px;padding-bottom:4px}
+.line li a:hover .dot,.line li a:focus-visible .dot{transform:scale(1.15)}
+.line li a:focus-visible{outline:2px solid var(--blue)}
+.dot{display:block;width:30px;height:30px;margin:0 auto 8px;border-radius:50%;background:var(--bg);border:6px solid var(--c);transition:transform .15s}
+.dot.me{background:var(--c);border-color:var(--ink);width:34px;height:34px;margin-top:-2px;margin-bottom:6px}
+.t{display:block;font-size:12px;color:var(--mute);font-weight:600}
+.tag{display:inline-block;margin-top:3px;font-size:12px;font-weight:800;color:var(--bg);background:var(--ink);border-radius:4px;padding:0 6px}
+.hub{border:3px solid var(--ink);border-radius:12px;padding:10px 14px;font-weight:700;text-align:center;background:var(--soft)}
+.line.four{--n:4}.line.seven{--n:7}
+.legend{font-size:14px;color:var(--mute);display:flex;gap:18px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend .k{width:14px;height:14px;border-radius:50%;display:inline-block}
+@media(max-width:700px){.line{grid-template-columns:none;gap:12px}.line::before{left:13px;right:auto;top:6px;bottom:6px;width:8px;height:auto}.line li{display:flex;align-items:center;gap:12px;text-align:left}.line li a{display:flex;align-items:center;gap:12px}.dot,.dot.me{margin:0;flex:none}}
+@media(prefers-reduced-motion:reduce){.dot{transition:none}}
+.meta{display:flex;flex-wrap:wrap;gap:10px 28px;margin:18px 0 0;padding:0;list-style:none}
+.meta li{font-size:15px}.meta b{display:block;font-size:24px;font-weight:800;line-height:1.2}
+table{width:100%;border-collapse:collapse;margin:10px 0 16px;font-size:15px}
+th{text-align:left;font-weight:800;padding:8px 10px;border-bottom:2px solid var(--ink)}
+td{padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.tm{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mute)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin:14px 0 26px}
+.card{border:1px solid var(--rule);border-top:6px solid var(--c);border-radius:10px;padding:16px 18px;color:var(--ink);text-decoration:none;display:flex;flex-direction:column;gap:6px}
+.card:hover,.card:focus-visible{border-color:var(--ink);outline:none}
+.card b{font-size:18px}.card .t{font-size:13px}
+.card .topics{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.card .topics span{font-size:12.5px;background:var(--soft);border-radius:999px;padding:2px 9px}
+.badge{display:inline-block;font-size:12.5px;font-weight:700;border:1px solid var(--ink);border-radius:999px;padding:1px 9px;margin-right:6px}
+.steps{counter-reset:s;list-style:none;padding:0;margin:10px 0 16px}
+.steps li{counter-increment:s;position:relative;padding:10px 0 10px 46px;border-bottom:1px solid var(--rule)}
+.steps li::before{content:counter(s);position:absolute;left:0;top:10px;width:30px;height:30px;border-radius:50%;background:var(--c,var(--ink));color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center}
+.steps b{display:block}
+.task{border-top:8px solid var(--c);padding-top:18px;margin-top:40px}
+.task .file{font-size:14px;color:var(--mute)}
+.fn{border:1px solid var(--rule);border-radius:10px;padding:16px 18px;margin:14px 0}
+.fn .sig{font-family:'JetBrains Mono',monospace;font-size:14.5px;font-weight:600;overflow-wrap:anywhere}
+.fn .lines{float:right;font-size:13px;color:var(--mute);margin-left:12px}
+.fn p{margin:8px 0}.fn ul{margin:6px 0 0;padding-left:20px}.fn li{font-size:15px;margin:2px 0}
+.hint{font-size:13px;font-weight:700;color:var(--mute);margin-top:8px}
+.note{background:var(--soft);border-radius:10px;padding:14px 18px;margin:14px 0;font-size:15px}
+.sample{font-size:13px;color:var(--mute);margin-top:10px}
+.back{display:inline-block;margin-bottom:10px;font-weight:600;text-decoration:none}
+.copy{float:right;font:600 13px 'Figtree','Noto Sans KR',sans-serif;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;padding:6px 10px;min-height:32px;cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--blue)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+@media(max-width:760px){.two{grid-template-columns:none}}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--rule)}
+html{scroll-padding-top:72px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="top"><div class="in">
+  <a class="brand" href="#home">RAG 시스템 설계·평가</a>
+  <nav class="scroll" aria-label="메뉴">
+    <a href="#home" data-v="home">개요</a><a href="#schedule" data-v="schedule">시간표</a><a href="#labs" data-v="labs">실습</a><a href="#materials" data-v="materials">자료</a>
+  </nav>
+</div></header>
+
+<main>
+
+<!-- ============ HOME ============ -->
+<section class="view band" id="v-home"><div class="wrap">
+  <div class="kicker">2027 AI Specialist 전문가 양성과정 · POSTECH 한욱신 교수 연구팀</div>
+  <h1>RAG 기반 AI 시스템 설계·평가</h1>
+  <p>이틀 동안 검색 증강 생성(RAG)을 만들고, 평가하고, 고치고, 마지막에는 같은 기술로 에이전트의 장기 기억을 구현합니다. 1일차는 검색과 RAG의 기초, 2일차는 Data·Model·System 평가와 메모리 에이전트입니다.</p>
+  <ul class="meta">
+    <li><b>2일</b>2027년 1차수 · 2월 25–26일</li>
+    <li><b>16교시</b>하루 8교시 · 교시당 50분</li>
+    <li><b>10개</b>실습 세션</li>
+  </ul>
+
+  <div class="map" aria-label="1일차·2일차 노선도">
+    <div style="--c:var(--amber)">
+      <p class="lname"><i></i>1일차 · 검색과 RAG 기초</p>
+      <ol class="line">
+        <li><span class="dot"></span>RAG 개요<span class="t">08:30</span></li>
+        <li><span class="dot"></span>Sparse 검색<span class="t">09:30</span></li>
+        <li><span class="dot"></span>Dense 검색<span class="t">10:30</span></li>
+        <li><span class="dot"></span>재순위화·검색 평가<span class="t">11:30</span></li>
+        <li><a href="#lab-d1-index"><span class="dot me"></span>LlamaIndex 색인<span class="t">13:30</span></a></li>
+        <li><a href="#lab-d1-query"><span class="dot me"></span>Query Engine<span class="t">14:30</span></a></li>
+        <li><a href="#lab-d1-rag"><span class="dot me"></span>RAG 구축<span class="t">15:30</span></a></li>
+        <li><a href="#lab-d1-config"><span class="dot me"></span>RAG 설정 비교<span class="t">16:30</span></a></li>
+      </ol>
+    </div>
+    <div style="--c:var(--blue)">
+      <p class="lname"><i></i>2일차 · RAG 평가·개선과 메모리 에이전트</p>
+      <ol class="line">
+        <li><span class="dot"></span>AI System 평가 방법론<span class="t">08:30</span></li>
+        <li><span class="dot"></span>Agentic RAG와 메모리<span class="t">09:30</span></li>
+        <li><a href="#lab-d2-eval"><span class="dot me"></span>평가 체계 구축<span class="t">10:30</span></a></li>
+        <li><a href="#lab-d2-search"><span class="dot me"></span>검색 구성 비교<span class="t">11:30</span></a></li>
+        <li><a href="#lab-d2-agent"><span class="dot me"></span>재검색 Agent<span class="t">13:30</span></a></li>
+        <li style="--c:var(--red)"><a href="#lab-d2-mem-write"><span class="dot me"></span>메모리 쓰기<span class="t">14:30</span></a></li>
+        <li style="--c:var(--red)"><a href="#lab-d2-mem-search"><span class="dot me"></span>메모리 검색<span class="t">15:30</span></a></li>
+        <li style="--c:var(--red)"><a href="#lab-d2-mem-eval"><span class="dot me"></span>메모리 평가<span class="t">16:30</span></a></li>
+      </ol>
+    </div>
+    <div class="legend"><span><span class="k" style="background:var(--ink)"></span>채운 역: 실습 (누르면 이동)</span><span><span class="k" style="border:4px solid var(--mute)"></span>빈 역: 이론</span><span><span class="k" style="background:var(--red)"></span>빨간 역: 메모리 에이전트 실습</span></div>
+  </div>
+
+  <h2 style="margin-top:44px">과정의 흐름</h2>
+  <div class="two">
+    <div><h3 style="margin-top:0">1일차</h3><p>오전에는 검색의 원리를 배웁니다. 역색인과 BM25, Bi-Encoder와 Cross-Encoder, 재순위화와 검색 지표입니다. 오후에는 LlamaIndex로 문서를 색인하고, Wikipedia 도시 문서로 RAG를 직접 구축한 뒤 청크 크기·검색 수·프롬프트를 바꿔 봅니다.</p></div>
+    <div><h3 style="margin-top:0">2일차</h3><p>평가 원칙을 세우고 그 기준에 따라 검색 구성과 재검색 Agent를 개선하며, RAG 시스템을 개발하는 설계 과정을 배웁니다. 그 후 RAG 기술을 에이전트의 장기 기억에 접목해 메모리의 쓰기·검색 경로를 구현하고 평가합니다.</p></div>
+  </div>
+
+  <h2 style="margin-top:30px">설계 과정 내용 반영</h2>
+  <table class="stack">
+    <thead><tr><th>항목</th><th>다루는 곳</th></tr></thead>
+    <tbody>
+      <tr><td>Data 평가</td><td>평가 체계 구축(정답 근거 점검), 메모리 평가(평가셋 구성)</td></tr>
+      <tr><td>Model 평가</td><td>평가 체계 구축·메모리 평가에서 시스템 및 LLM 답변 평가</td></tr>
+      <tr><td>System 평가와 Metrics</td><td>42개 질의 단계별 비교, 메모리 검색 설정별 정확도·지연·토큰</td></tr>
+      <tr><td>AI System</td><td>검색 구성 비교, 재검색 Agent, 메모리 쓰기·검색 경로 구현</td></tr>
+      <tr><td>AI Engineering</td><td>메모리 평가에서 검색 설정별 정확도와 비용을 비교해 운영 설정 결정</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<!-- ============ SCHEDULE ============ -->
+<section class="view band" id="v-schedule"><div class="wrap">
+  <h1>시간표</h1>
+  <h2 style="margin-top:28px">1일차 · 검색과 RAG 기초</h2>
+  <table class="stack">
+    <thead><tr><th>시간</th><th>세션</th><th>다루는 내용</th></tr></thead>
+    <tbody>
+      <tr><td class="tm">08:30–09:20</td><td><b>RAG 개요</b></td><td>LLM의 한계와 RAG 구조, 검색기·생성기의 역할과 생성 방식</td></tr>
+      <tr><td class="tm">09:30–10:20</td><td><b>Sparse Retrieval</b></td><td>역색인, TF-IDF, BM25</td></tr>
+      <tr><td class="tm">10:30–11:20</td><td><b>Dense Retrieval</b></td><td>Bi-Encoder·Cross-Encoder, 벡터 인덱스와 근사 최근접 탐색</td></tr>
+      <tr><td class="tm">11:30–12:20</td><td><b>재순위화와 검색 평가</b></td><td>Reranker, 검색 결과 결합, MRR 등 검색 지표</td></tr>
+      <tr><td class="tm">13:30–14:20</td><td><a href="#lab-d1-index"><b>실습 · LlamaIndex 색인</b></a></td><td>문서·노드 변환, 청크 크기와 겹침, 임베딩 확인</td></tr>
+      <tr><td class="tm">14:30–15:20</td><td><a href="#lab-d1-query"><b>실습 · Query Engine</b></a></td><td>답변 가능·불가·추론 필요 질문 비교, 문서 추가·수정·삭제</td></tr>
+      <tr><td class="tm">15:30–16:20</td><td><a href="#lab-d1-rag"><b>실습 · RAG 구축</b></a></td><td>Wikipedia 도시 문서로 검색기와 생성기를 연결한 RAG 구현</td></tr>
+      <tr><td class="tm">16:30–17:20</td><td><a href="#lab-d1-config"><b>실습 · RAG 설정 비교</b></a></td><td>청크 크기·검색 수·프롬프트에 따른 검색 결과와 답변 비교</td></tr>
+    </tbody>
+  </table>
+  <h2 style="margin-top:28px">2일차 · RAG 평가·개선과 메모리 에이전트</h2>
+  <table class="stack">
+    <thead><tr><th>시간</th><th>세션</th><th>다루는 내용</th></tr></thead>
+    <tbody>
+      <tr><td class="tm">08:30–09:20</td><td><b>AI System 평가 방법론</b></td><td>Data·Model·System 평가, Recall@k·정확도·기권률·지연·비용, 한 요소씩 바꾸는 비교 원칙</td></tr>
+      <tr><td class="tm">09:30–10:20</td><td><b>Agentic RAG와 메모리</b></td><td>재검색·보류 정책과 LangGraph, RAG를 활용한 장기 기억 설계</td></tr>
+      <tr><td class="tm">10:30–11:20</td><td><a href="#lab-d2-eval"><b>실습 · 평가 체계 구축</b></a></td><td>질문·원문·정답 근거 확인(Data), 근거 제공 시 답변 정확도(Model), 기준 RAG 전체 평가(System)</td></tr>
+      <tr><td class="tm">11:30–12:20</td><td><a href="#lab-d2-search"><b>실습 · 검색 구성 비교</b></a></td><td>청크 BM25 → Dense → 결합 → 재순위화 → LlamaIndex, 42개 질의로 단계별 비교</td></tr>
+      <tr><td class="tm">13:30–14:20</td><td><a href="#lab-d2-agent"><b>실습 · 재검색 Agent</b></a></td><td>누락 근거 대조, LangGraph 재검색 흐름 구현, 기준 RAG와 비교</td></tr>
+      <tr><td class="tm">14:30–15:20</td><td><a href="#lab-d2-mem-write"><b>실습 · 메모리 쓰기</b></a></td><td>메모리 구조 이해, 사실 추출 응답 파싱·중복 제거·엔티티 연결 구현</td></tr>
+      <tr><td class="tm">15:30–16:20</td><td><a href="#lab-d2-mem-search"><b>실습 · 메모리 검색</b></a></td><td>BM25 정규화·엔티티 가중·점수 결합으로 하이브리드 메모리 검색 구현</td></tr>
+      <tr><td class="tm">16:30–17:20</td><td><a href="#lab-d2-mem-eval"><b>실습 · 메모리 평가</b></a></td><td>장기 대화(LoCoMo)에서 검색 설정별 정확도·지연·토큰을 비교해 운영 설정 선택</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<!-- ============ LABS ============ -->
+<section class="view band" id="v-labs"><div class="wrap">
+  <h1>실습</h1>
+  <h2 style="margin-top:24px">1일차</h2>
+  <div class="cards">
+    <a class="card" href="#lab-d1-index" style="--c:var(--amber)"><span class="t">1일차 13:30</span><b>LlamaIndex 색인</b><span>문서가 노드·임베딩·인덱스로 바뀌는 과정을 직접 확인합니다.</span><span class="topics"><span>Document·Node</span><span>SentenceSplitter</span><span>임베딩</span></span></a>
+    <a class="card" href="#lab-d1-query" style="--c:var(--amber)"><span class="t">1일차 14:30</span><b>Query Engine</b><span>질문 유형별 응답과 근거를 대조하고 인덱스를 갱신합니다.</span><span class="topics"><span>Retriever</span><span>Insert·Update·Delete</span><span>CustomQueryEngine</span></span></a>
+    <a class="card" href="#lab-d1-rag" style="--c:var(--amber)"><span class="t">1일차 15:30</span><b>RAG 구축</b><span>LLM 단독의 약점을 확인하고 도시 100개 문서로 RAG를 만듭니다.</span><span class="topics"><span>WikipediaReader</span><span>retrieve·generate</span></span></a>
+    <a class="card" href="#lab-d1-config" style="--c:var(--amber)"><span class="t">1일차 16:30</span><b>RAG 설정 비교</b><span>청크 크기, 검색 수, 프롬프트를 바꿔 답변 변화를 봅니다.</span><span class="topics"><span>chunk size</span><span>top_k</span><span>프롬프트</span></span></a>
+  </div>
+  <h2>2일차</h2>
+  <div class="cards">
+    <a class="card" href="#lab-d2-eval" style="--c:var(--blue)"><span class="t">2일차 10:30</span><b>평가 체계 구축</b><span>MultiHop-RAG에서 Data·Model·System을 나눠 평가하는 틀을 세웁니다.</span><span class="topics"><span>Recall@5</span><span>근거 제공 평가</span><span>LLM 채점</span></span></a>
+    <a class="card" href="#lab-d2-search" style="--c:var(--blue)"><span class="t">2일차 11:30</span><b>검색 구성 비교</b><span>검색 단위와 방식을 하나씩 바꿔 42개 질의로 비교합니다.</span><span class="topics"><span>BM25·Dense</span><span>RRF</span><span>LLM Reranker</span></span></a>
+    <a class="card" href="#lab-d2-agent" style="--c:var(--blue)"><span class="t">2일차 13:30</span><b>재검색 Agent</b><span>근거가 부족할 때 다시 찾는 흐름을 LangGraph로 구현합니다.</span><span class="topics"><span>LangGraph</span><span>재검색 정책</span></span></a>
+    <a class="card" href="#lab-d2-mem-write" style="--c:var(--red)"><span class="t">2일차 14:30</span><b>메모리 쓰기</b><span>대화에서 기억할 사실을 골라 중복 없이 저장하고 엔티티로 연결합니다.</span><span class="topics"><span>사실 추출</span><span>해시 중복 제거</span><span>엔티티 연결</span></span></a>
+    <a class="card" href="#lab-d2-mem-search" style="--c:var(--red)"><span class="t">2일차 15:30</span><b>메모리 검색</b><span>의미·키워드·엔티티 세 신호를 합쳐 꺼낼 기억을 고릅니다.</span><span class="topics"><span>BM25 정규화</span><span>엔티티 가중</span><span>점수 결합</span></span></a>
+    <a class="card" href="#lab-d2-mem-eval" style="--c:var(--red)"><span class="t">2일차 16:30</span><b>메모리 평가</b><span>장기 대화에서 검색 설정별 정확도·지연·토큰을 비교해 운영 설정을 고릅니다.</span><span class="topics"><span>LoCoMo</span><span>근거 문맥</span><span>설정 비교</span></span></a>
+  </div>
+</div></section>
+
+<!-- ============ DAY 1 LABS ============ -->
+<section class="view band" id="v-lab-d1-index" style="--c:var(--amber)"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">1일차 13:30–14:20 · <code>1. Llama_index.ipynb</code> I.1–I.3</div>
+  <h1>LlamaIndex 색인</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>검색기는 원문을 그대로 찾지 않습니다. 원문을 <b>Document</b>로 읽고, 검색 단위인 <b>Node</b>로 나누고, 노드마다 <b>임베딩</b>을 만든 뒤, 그 벡터를 <b>인덱스</b>에 넣어 둡니다. 질문이 오면 질문도 임베딩으로 바꿔 가까운 노드를 찾습니다.</p>
+  <p>이 실습에서는 오전에 배운 이 과정을 LlamaIndex가 어디서 처리하는지 하나씩 출력하며 확인합니다. 특히 노드를 나누는 기준인 청크 크기와 겹침이 결과를 어떻게 바꾸는지 봅니다. 데이터는 LlamaIndex 표준 예제인 Paul Graham의 에세이 "What I Worked On"입니다.</p>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 1 · 환경과 데이터</h2>
+    <div class="fn"><div class="sig">pip install llama_index==0.12.2 openai==1.55.3</div>
+      <p>패키지를 설치하고 <code>os.environ["OPENAI_API_KEY"]</code>에 키를 넣습니다. 노트북 오른쪽 위 커널이 <code>rag</code>인지 먼저 확인합니다.</p></div>
+    <div class="fn"><div class="sig">urllib.request.urlretrieve(url, "data/paul_graham_essay.txt")</div>
+      <p>에세이를 <code>data/</code>에 받고 앞 15줄을 출력합니다. 출력 셀의 <code>path_to_txt</code>는 각자 PC의 경로로 바꿉니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 2 · Document에서 인덱스까지</h2>
+    <div class="fn"><div class="sig">SimpleDirectoryReader("data").load_data() → list[Document]</div>
+      <p>폴더의 파일을 Document 목록으로 읽습니다. <code>documents[i].text</code>로 본문을 확인합니다.</p></div>
+    <div class="fn"><div class="sig">VectorStoreIndex.from_documents(documents) → VectorStoreIndex</div>
+      <p>기본 분할기로 노드를 만들고, 노드마다 임베딩을 계산해 메모리 안의 벡터 저장소에 넣습니다.</p>
+      <div class="hint">볼 것</div>
+      <ul><li><code>index.index_struct.nodes_dict</code>로 노드 ID와 노드 개수를 출력합니다.</li><li><code>index.vector_store.data.embedding_dict[node_id]</code>로 노드 하나가 실제로 숫자 벡터가 됐는지 봅니다.</li></ul></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 3 · 청크 크기와 겹침</h2>
+    <div class="fn"><div class="sig">SentenceSplitter(chunk_size=1024, chunk_overlap=200).get_nodes_from_documents(documents)</div>
+      <p>기본 분할을 직접 재현합니다. 노드 두 개를 출력해 겹치는 부분을 찾고, 글자 수를 비교합니다.</p>
+      <div class="hint">볼 것</div>
+      <ul><li><code>tiktoken.encoding_for_model("gpt-3.5-turbo")</code>로 노드의 토큰 수를 세어 청크 크기가 글자가 아닌 토큰 기준임을 확인합니다.</li></ul></div>
+    <div class="fn"><div class="sig">VectorStoreIndex.from_documents(documents, transformations=[SentenceSplitter(chunk_size=200, chunk_overlap=50)])</div>
+      <p>청크를 작게 해 다시 색인하고 노드 수를 비교합니다. 이후 실습은 기본 분할기로 되돌려 진행합니다.</p></div>
+  </section>
+
+</div></section>
+
+<section class="view band" id="v-lab-d1-query" style="--c:var(--amber)"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">1일차 14:30–15:20 · <code>1. Llama_index.ipynb</code> I.4, II, III</div>
+  <h1>Query Engine</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>Query Engine은 <b>검색기(retriever)</b>와 <b>응답 합성기(response synthesizer)</b>를 묶은 것입니다. 검색기가 질문과 가까운 노드를 찾고, 합성기가 그 노드를 프롬프트에 넣어 LLM에게 답을 받습니다.</p>
+  <p>이 실습에서는 성격이 다른 질문 세 개로 Query Engine이 언제 믿을 만하고 언제 아닌지 확인합니다. 이어서 인덱스를 다시 만들지 않고 문서를 추가·수정·삭제하는 법과, 검색기와 합성기를 나눠 직접 조립하는 법을 다룹니다.</p>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 1 · 질문 유형별 응답</h2>
+    <div class="fn"><div class="sig">query_engine = index.as_query_engine()</div>
+      <p>인덱스에서 바로 Query Engine을 만들고 세 질문을 던집니다.</p>
+      <ul><li><b>데이터로 답할 수 있는 질문</b> "What is the first programs the author tried writing?" 정답 문장이 원문에 있는지 문자열로 먼저 확인합니다.</li><li><b>데이터와 무관한 질문</b> "How many countries participated in the production of the space station?" 같은 질문을 LLM에 직접 던진 답(<code>generate_answer</code>)과 비교합니다.</li><li><b>추론이 필요한 질문</b> "Who is the author?" 원문에 저자 이름이 직접 나오지 않는데 어떻게 답하는지 봅니다.</li></ul></div>
+    <div class="fn"><div class="sig">index.as_retriever().retrieve("Who is the author?")</div>
+      <p>Query Engine이 실제로 참고한 노드를 출력하고, 그 안에 "Paul Graham"이 있는지 검사합니다. 같은 노드를 프롬프트에 넣어 LLM에 직접 물어 결과를 재현합니다.</p>
+      <div class="hint">볼 것</div>
+      <ul><li>검색된 근거에 답이 없을 때 모델의 사전지식이 답을 채우는 현상. 맞더라도 근거로 확인할 수 없는 답입니다.</li></ul></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 2 · 문서 추가·수정·삭제</h2>
+    <div class="fn"><div class="sig">index.insert(Document(text=data_text, id_="new_doc_id"))</div>
+      <p>천연 다이아몬드 생성 조건(온도 900–1,400°C, 압력 5–6 GPa) 문서를 넣고, 넣기 전후로 같은 질문의 답을 비교합니다.</p></div>
+    <div class="fn"><div class="sig">docu.set_content(...); index.update_ref_doc(docu)</div>
+      <p>같은 문서 ID로 수치를 바꿔 갱신하고 답이 새 수치를 따르는지 봅니다. <code>index.ref_doc_info.keys()</code>로 들어 있는 문서 ID를 확인합니다.</p></div>
+    <div class="fn"><div class="sig">index.delete_ref_doc(doc_id, delete_from_docstore=True)</div>
+      <p>문서를 지우고 같은 질문을 다시 던집니다. 문서 ID 목록에 원래 에세이 하나만 남아야 합니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 3 · Query Engine 직접 조립</h2>
+    <div class="fn"><div class="sig">class StandardQueryEngine(CustomQueryEngine): custom_query(query_str)</div>
+      <p><code>retriever.retrieve</code>로 노드를 찾고 <code>response_synthesizer.synthesize</code>로 답을 만드는 기본 엔진을 직접 정의합니다. 합성기는 <code>get_response_synthesizer(response_mode="compact")</code>입니다.</p></div>
+    <div class="fn"><div class="sig">class OurCustomQueryEngine(CustomQueryEngine): llm, qa_prompt</div>
+      <p>검색된 문맥을 직접 프롬프트(<code>PromptTemplate</code>)에 넣어 LLM을 부르는 엔진입니다. 프롬프트만 바꿔 답변 방식을 바꿀 수 있습니다.</p></div>
+  </section>
+
+</div></section>
+
+<section class="view band" id="v-lab-d1-rag" style="--c:var(--amber)"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">1일차 15:30–16:20 · <code>2. RAG.ipynb</code> 0, I</div>
+  <h1>RAG 구축</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>RAG는 LLM이 학습하지 않은 외부 지식을 답변 시점에 찾아 넣어 주는 방법입니다. 이 실습에서는 먼저 LLM 단독이 어떤 질문에 약한지 확인하고, Wikipedia 도시 문서 100개로 RAG를 직접 만들어 같은 질문을 다시 던집니다.</p>
+  <p>기준 질문은 "Which Korean city has a relationship with Dresden?"이고 정답은 대전입니다. 이 질문을 실습 처음과 끝에 던져 RAG가 무엇을 바꿨는지 봅니다.</p>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 1 · LLM 단독의 약점</h2>
+    <div class="fn"><div class="sig">generate_answer(question) → str</div>
+      <p>OpenAI 모델에 질문만 보내는 함수입니다. 짝을 이룬 질문을 던지고 실제 정답과 비교합니다.</p>
+      <table class="stack"><thead><tr><th>비교</th><th>질문</th></tr></thead><tbody>
+        <tr><td>오래된 정보 / 최신 정보</td><td>블랙핑크 데뷔 연도 / 다이아몬드가 만들어진 가장 낮은 압력</td></tr>
+        <tr><td>단순 / 복잡한 추론</td><td>지구 궤도를 처음 돈 동물 / 여러 사실을 엮어야 하는 질문</td></tr>
+        <tr><td>명확 / 모호한 질문</td><td>조건을 갖춘 질문 / 조건이 빠진 질문</td></tr>
+      </tbody></table></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 2 · 도시 문서 색인</h2>
+    <div class="fn"><div class="sig">WikipediaReader().load_data(city_names, auto_suggest=False)</div>
+      <p><code>city_short.txt</code>에서 도시 이름을 읽고 Wikipedia 문서를 Document로 받아 옵니다. 시간이 걸리는 셀입니다.</p></div>
+    <div class="fn"><div class="sig">VectorStoreIndex.from_documents(documents).as_query_engine()</div>
+      <p>베를린 문화 질문으로 색인을 확인하고, 데이터에 없는 질문(2024년 신장 지진 규모, 자이푸르 경기장 위치)에 어떻게 답하는지 직접 판정합니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 3 · RAG 직접 만들기</h2>
+    <div class="fn"><div class="sig">class RAG_from_scratch: retrieve(query) · generate_response(query, context) · query(query)</div>
+      <p>검색과 생성을 두 메서드로 나누고 <code>query</code>가 둘을 잇습니다. 기준 질문을 넣어 LLM 단독의 답과 비교합니다.</p>
+      <div class="hint">볼 것</div>
+      <ul><li><code>index.as_retriever().retrieve(city_question)</code>로 검색된 passage에 대전·드레스덴 관계가 있는지 확인합니다.</li></ul></div>
+  </section>
+
+</div></section>
+
+<section class="view band" id="v-lab-d1-config" style="--c:var(--amber)"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">1일차 16:30–17:20 · <code>2. RAG.ipynb</code> II</div>
+  <h1>RAG 설정 비교</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>RAG의 품질은 근거를 얼마나 잘 찾는지(문맥 관련성), 답이 근거에 기대는지(근거성), 답이 질문에 맞는지(답변 관련성)로 나뉩니다. 응답 시간과 비용도 같이 봐야 합니다.</p>
+  <p>이 실습에서는 같은 RAG에서 설정 하나씩을 바꿔 결과를 비교합니다. 2일차의 평가 원칙인 "한 번에 한 요소만 바꾼다"를 처음 연습하는 시간입니다.</p>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 1 · 청크 크기</h2>
+    <div class="fn"><div class="sig">index_short.as_retriever(similarity_top_k=1) · index_long.as_retriever(similarity_top_k=1)</div>
+      <p>짧은 청크(200/50)와 긴 청크로 각각 색인하고, 검색 결과를 하나로 고정해 비교합니다. 질문은 안타나나리보 전통 건축의 재료와 유산 보호 노력을 함께 묻습니다.</p>
+      <div class="hint">볼 것</div>
+      <ul><li>짧은 청크에서 두 정보 중 하나가 잘려 나가는 지점</li></ul></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 2 · 요약형과 답변형</h2>
+    <div class="fn"><div class="sig">OurCustomQueryEngine(qa_prompt=simple_qa_prompt) · OurCustomQueryEngine(qa_prompt=short_sum_prompt)</div>
+      <p>검색 결과를 바로 답하는 엔진과 요약해 넘기는 엔진을 같은 질문으로 비교하고, 이후 RAG에 쓸 쪽을 고릅니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--amber)">
+    <h2>Task 3 · 프롬프트 개선</h2>
+    <div class="fn"><div class="sig">class Refine_RAG: retrieve(query) → (passages, summary) · generate_response(...)</div>
+      <p>검색 원문과 Query Engine 결과를 함께 받아 더 명확한 지시로 답합니다. 수원시 의회의 생활 쓰레기 무단 투기 대응 질문으로 단계별 입력과 출력을 확인합니다.</p></div>
+  </section>
+
+</div></section>
+
+<!-- ============ DAY 2 RAG LABS ============ -->
+<section class="view band" id="v-lab-d2-eval" style="--c:var(--blue)"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">2일차 10:30–11:20 · <code>workshop_s1_rag_baseline</code> 축약본</div>
+  <h1>평가 체계 구축</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>RAG가 틀렸을 때 원인은 셋 중 하나입니다. 데이터에 근거가 없거나(Data), 검색이 근거를 놓쳤거나(System), 근거를 받고도 생성기가 틀렸거나(Model). 이 실습에서는 셋을 따로 재는 평가 틀을 만들고, 이후 모든 실습이 같은 틀로 비교합니다.</p>
+  <table class="stack"><thead><tr><th>평가셋</th><th>MultiHop-RAG</th></tr></thead><tbody>
+    <tr><td>원문</td><td>뉴스 기사 300건 (정답 근거 기사 61건 + 헷갈리게 하는 기사 239건)</td></tr>
+    <tr><td>질의</td><td>42개: 2~4개 기사를 합쳐 답하는 질의 37개, 답할 수 없는 질의 5개</td></tr>
+    <tr><td>정답</td><td>정답 문자열, 필수 원문 ID, 근거 문장</td></tr>
+  </tbody></table>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 1 · 벤치마크와 Data 평가</h2>
+    <div class="fn"><div class="sig">load_queries() · load_corpus() · get_gold_answer(query_id)</div>
+      <p>질문, 원문, 정답(정답 문자열, 필수 원문 ID, 근거 문장)의 구조를 출력하고 hop 수가 무엇을 뜻하는지 확인합니다.</p>
+      <div class="hint">볼 것</div>
+      <ul><li>근거 문장이 해당 원문 본문에 실제로 들어 있는지 질문마다 검사합니다.</li><li>답할 수 없는 질의 5개는 필수 원문이 비어 있습니다. 이 질의는 기권이 정답입니다.</li></ul></div>
+  </section>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 2 · 기준 RAG</h2>
+    <div class="fn"><div class="sig">class SparseRetriever(BaseRetriever): build(documents) · retrieve(query, top_k=5)</div>
+      <p>기사를 나누지 않고 문서 전체를 <code>rank_bm25.BM25Okapi</code>로 검색합니다. 결과는 <code>{id, doc_id, text, score}</code> 목록입니다.</p></div>
+    <div class="fn"><div class="sig">class BaselineGenerator(BaseGenerator): make_messages(query, hits) · generate(query, hits)</div>
+      <p>검색 본문을 <code>[Source doc_id]</code> 형식으로 프롬프트에 넣고 <code>gpt-4o-mini</code>(temperature 0)로 답합니다. 실제 모델 입력(<code>messages</code>)을 함께 반환해 무엇을 보고 답했는지 확인합니다.</p></div>
+    <div class="fn"><div class="sig">class BaselineRag(BaseRag): run(query) → dict</div>
+      <p>retrieve와 generate를 잇습니다. 이 클래스 하나로 평가 함수가 RAG를 자동으로 돌립니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 3 · Model 평가와 System 평가</h2>
+    <div class="fn"><div class="sig">BaselineGenerator.generate(query, hits=근거 문장)</div>
+      <p><b>Model 평가.</b> 검색을 건너뛰고 정답 근거 문장을 직접 넣어 답하게 합니다. 검색이 완벽할 때 생성기가 얼마나 맞히는지, 즉 생성기만의 상한입니다.</p></div>
+    <div class="fn"><div class="sig">evaluate(rag, query_ids) → Recall@5 · 정확도 · 기권 성공률</div>
+      <p><b>System 평가.</b> 42개 전체를 돌리고 hop 수별로 나눠 봅니다. 결과는 저장되어 다음 실습이 이어받습니다.</p></div>
+    <div class="fn"><div class="sig">LLM 채점: 정답 · 부분 정답 · 기권 · 오답</div>
+      <p>정답 문자열 포함 판정과 LLM 채점을 나란히 놓고, 두 판정이 어긋나는 질문을 직접 읽습니다. 기존 과정의 CRAG 채점 기준을 그대로 씁니다.</p></div>
+  </section>
+
+</div></section>
+
+<section class="view band" id="v-lab-d2-search" style="--c:var(--blue)"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">2일차 11:30–12:20 · <code>workshop_s2_retrieval</code></div>
+  <h1>검색 구성 비교</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>1일차에 배운 검색 기법을 하나씩 더하며 42개 질의로 비교합니다. 생성 모델과 프롬프트는 고정하고 검색만 바꿉니다. 단계마다 직전 단계 대비 변화(Δ)를 보고, 마지막에 운영할 검색 설정을 하나 골라 저장합니다.</p>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 1 · 검색 단위와 방식</h2>
+    <div class="fn"><div class="sig">split_documents(documents, chunk_size_chars=2048, chunk_overlap_chars=256)</div>
+      <p>검색 단위를 문서에서 청크로 바꾸고 같은 BM25로 검색합니다. 청크마다 원래 기사 ID(<code>doc_id</code>)를 남겨 문서 단위 Recall을 그대로 잽니다.</p></div>
+    <div class="fn"><div class="sig">class DenseRetriever(BaseRetriever): embedding_model='text-embedding-3-small'</div>
+      <p>같은 청크를 임베딩해 의미로 검색합니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 2 · 결합과 재순위화</h2>
+    <div class="fn"><div class="sig">class HybridRetriever(BaseRetriever): candidate_k=20</div>
+      <p>Dense와 BM25가 각각 후보 20개를 모으고, 청크마다 <code>1 / (60 + 순위)</code>를 더하는 RRF로 합칩니다. 점수 크기가 아닌 순위만 쓰므로 서로 다른 점수 체계를 바로 합칠 수 있습니다.</p></div>
+    <div class="fn"><div class="sig">class LLMReranker(BaseRetriever): candidate_n=20, max_chars=500</div>
+      <p>결합 후보 20개를 한 번에 LLM에 보여 주고 관련도 순서를 받는 listwise 재순위화입니다. 후보당 앞 500자만 보냅니다.</p>
+      <div class="hint">볼 것</div>
+      <ul><li>재순위화는 후보 안에서 순서만 바꿉니다. 후보에 없는 기사는 찾지 못합니다.</li></ul></div>
+  </section>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 3 · LlamaIndex로 조립하고 선택</h2>
+    <div class="fn"><div class="sig">LlamaIndexRetriever(SEARCH_CONFIG) · build_query_engine(retriever, generation_config)</div>
+      <p>같은 구성을 LlamaIndex 표준 구성요소로 조립합니다. 1일차 실습과 같은 라이브러리입니다. <code>SEARCH_CONFIG</code>의 청크 크기(512 토큰), 후보 수, 검색 수, 재순위화 여부를 바꿔 비교합니다.</p></div>
+    <div class="fn"><div class="sig">KEEP_CONFIG · 설정과 전체 평가 저장</div>
+      <p>비교한 설정 중 하나를 골라 저장합니다. 다음 실습의 Agent가 이 검색기를 씁니다.</p></div>
+  </section>
+
+</div></section>
+
+<section class="view band" id="v-lab-d2-agent" style="--c:var(--blue)"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">2일차 13:30–14:20 · <code>workshop_s3_agentic</code></div>
+  <h1>재검색 Agent</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>한 번 검색하고 끝나는 RAG는 첫 검색이 근거를 놓치면 복구할 방법이 없습니다. 재검색 Agent는 답이 근거 부족으로 기권하면 검색어를 고쳐 다시 찾습니다. Agent가 스스로 똑똑해지는 것이 아니라, 사람이 정한 <b>재검색 정책</b>을 그래프로 옮긴 것입니다.</p>
+  <p>그래프는 네 노드로 이루어집니다. 검색, 생성, 판정, 검색어 재작성입니다. 판정 노드가 멈출 이유를 찾으면 끝내고, 아니면 재작성을 거쳐 다시 검색합니다.</p>
+<pre>START → retrieve → generate → evaluate ─┬─ 멈출 이유 있음 → END
+                                        └─ 없음 → rewrite → retrieve</pre>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 1 · 실패 관찰과 정책 설계</h2>
+    <div class="fn"><div class="sig">앞 실습 결과에서 누락된 필수 원문 · 근거 문장 대조</div>
+      <p>저장된 결과를 읽고, 놓친 기사와 그 근거 문장을 대조합니다.</p></div>
+    <div class="fn"><div class="sig">MAX_SEARCHES = 3 · POLICY = {'rewrite_mode': 'focus_gap', 'stop_on_empty': False}</div>
+      <p>최초 검색을 포함해 최대 몇 번 찾을지, 검색어를 어떻게 고칠지, 결과가 비면 멈출지를 정합니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 2 · LangGraph 기초</h2>
+    <div class="fn"><div class="sig">CounterState · route_counter · MergeDemo</div>
+      <p>작은 예제로 State, Node, Edge를 한 번 실행하고, 라우터와 조건부 간선으로 반복하고, Reducer로 값을 누적하는 법을 익힙니다.</p></div>
+  </section>
+
+  <section class="task" style="--c:var(--blue)">
+    <h2>Task 3 · 재검색 Agent</h2>
+    <div class="fn"><div class="sig">class AgentState(TypedDict)</div>
+      <p>질문, 현재 검색어, 누적 검색 결과(<code>hits</code>), 답, 검색 횟수, 누적 검색어, 정책, 종료 이유를 담습니다. <code>hits</code>와 <code>search_queries</code>는 Reducer(<code>operator.add</code>)로 누적합니다.</p></div>
+    <div class="fn"><div class="sig">make_nodes(retriever, generator, rewrite_fn) → retrieve · generate · evaluate · rewrite</div>
+      <p>판정 노드는 종료 이유를 정합니다: 답함(<code>answered</code>), 검색 횟수 소진(<code>search_budget_exhausted</code>), 결과 없음 정책(<code>empty_results_policy</code>), 빈 응답(<code>empty_response</code>). 이유가 없으면 재작성으로 갑니다.</p></div>
+    <div class="fn"><div class="sig">class AgenticRag(BaseRag): StateGraph(AgentState) · add_conditional_edges</div>
+      <p>네 노드를 위 그림대로 연결해 컴파일합니다. 여러 질문으로 검색어, 근거, 종료 이유를 따라가 정책대로 움직였는지 확인하고, 42개 질의에서 앞 실습의 RAG와 비교합니다.</p></div>
+  </section>
+
+</div></section>
+
+<!-- ============ MEMORY LAB ============ -->
+<section class="view band" id="v-lab-d2-mem-write"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">2일차 14:30–15:20 · 메모리 에이전트 1/3</div>
+  <h1>메모리 쓰기</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>앞선 실습에서 RAG를 만들고 평가·개선했습니다. 같은 검색 기술은 요즘 에이전트의 장기 기억 설계에 그대로 쓰입니다. 메모리 계층은 LLM 에이전트에 장기 기억을 붙이는 구성요소입니다. 대화에서 기억할 사실을 뽑아 저장하고(쓰기), 질문이 오면 관련 기억을 찾아 돌려줍니다(검색).</p>
+  <p>세 교시에 걸쳐 메모리 계층의 핵심 함수를 코드로 따라가며 실행합니다. 이번 교시는 <b>쓰기 경로</b>입니다. 대화가 들어오면 무엇을 새로 기억하고, 이미 아는 것은 어떻게 걸러내고, 기억끼리 어떻게 연결할지를 다룹니다.</p>
+  <p>실습 코드는 오픈소스 메모리 계층에서 실습에 필요한 부분만 떼어 낸 <code>memlab</code> 패키지입니다. LLM·임베딩·벡터 저장소 호출, 추출 프롬프트, 엔티티 추출(spaCy), BM25용 표제어 처리도 함께 들어 있습니다. 아래 함수 카드는 각 경로에서 <b>판단이 들어가는 부분</b>입니다. 어떤 기억을 새로 저장할지, 여러 신호를 어떻게 하나의 점수로 합칠지, 그리고 그 결과를 어떻게 평가할지를 코드와 출력으로 확인합니다.</p>
+  <div class="map" aria-label="메모리 쓰기 노선도">
+<div style="--c:var(--red)">
+      <p class="lname"><i></i>쓰기 경로 · <code>memory.add(messages)</code></p>
+      <ol class="line seven">
+        <li><span class="dot"></span>대화 입력</li>
+        <li><span class="dot me"></span>기존 메모리 조회<br><span class="tag">1.1</span></li>
+        <li><span class="dot"></span>LLM 사실 추출</li>
+        <li><span class="dot me"></span>응답 파싱<br><span class="tag">1.2</span></li>
+        <li><span class="dot"></span>일괄 임베딩</li>
+        <li><span class="dot me"></span>중복 제거·레코드<br><span class="tag">1.3</span></li>
+        <li><span class="dot me"></span>엔티티 연결<br><span class="tag">1.4</span></li>
+      </ol>
+    </div>
+    <div class="hub">메모리 저장소 · 벡터 저장소(사실) + 엔티티 저장소 + 변경 이력</div>
+    <div class="legend"><span><span class="k" style="background:var(--ink)"></span>채운 역: 이 실습에서 살펴볼 함수</span><span><span class="k" style="border:4px solid var(--mute)"></span>빈 역: 그 밖의 구성요소</span></div>
+  </div>
+<div style="margin-top:10px">
+<section id="task1" class="task" style="--c:var(--red)">
+  <h2>Task 1 · 쓰기 경로</h2>
+  <div class="file">파일 <code>memlab/write.py</code></div>
+  <p>메모리의 <code>add</code>는 LLM을 한 번만 부릅니다. 새 대화와 비슷한 기존 기억 10개를 함께 보여 주고, 새로 기억할 사실만 JSON으로 받습니다. 그 뒤의 처리는 모두 코드가 합니다.</p>
+
+  <div class="fn">
+    <div class="sig">map_existing_memories(results) → (list[dict], dict[str, str])</div>
+    <p>기존 메모리 검색 결과의 UUID를 <code>"0"</code>, <code>"1"</code>, … 로 바꿔 프롬프트용 목록 <code>[{"id": "0", "text": …}]</code>을 만들고, 되돌릴 매핑 <code>{"0": uuid}</code>을 함께 반환합니다. LLM이 긴 UUID를 지어내지 못하게 하는 장치입니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li><code>enumerate(results)</code>의 순서가 곧 번호입니다.</li><li>본문은 <code>mem.payload.get("data", "")</code>입니다.</li></ul>
+  </div>
+
+  <div class="fn">
+    <div class="sig">parse_extraction(response: str) → list[dict]</div>
+    <p>LLM 응답에서 코드 블록 표시를 걷어 내고 JSON을 읽어 <code>"memory"</code> 목록을 반환합니다. 응답이 비었으면 빈 목록입니다. 바로 파싱이 안 되면 텍스트 안의 첫 JSON 객체를 찾아 한 번 더 시도하고, 그래도 실패하면 빈 목록을 반환합니다. 예외를 밖으로 내보내지 않습니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li>제공 함수 <code>remove_code_blocks</code>, <code>extract_json</code>을 씁니다.</li><li><code>json.loads(text, strict=False)</code>는 문자열 안의 줄바꿈을 허용합니다.</li></ul>
+  </div>
+
+  <div class="fn">
+    <div class="sig">build_records(extracted, embed_map, existing_results, metadata) → list[Record]</div>
+    <p>추출된 기억 하나하나를 저장할 레코드 <code>(memory_id, text, embedding, payload)</code>로 만듭니다. 텍스트가 비었거나 <code>embed_map</code>에 임베딩이 없으면 건너뜁니다. 텍스트의 MD5 해시가 기존 메모리에 있거나 <b>이번 배치에서 이미 나왔으면</b> 건너뜁니다. payload에는 <code>data</code>, <code>hash</code>, <code>text_lemmatized</code>, <code>created_at</code>, <code>updated_at</code>, 그리고 있을 때만 <code>attributed_to</code>를 넣습니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li>해시: <code>hashlib.md5(text.encode()).hexdigest()</code>. 기존 해시는 <code>existing_results</code>의 payload에 있습니다.</li><li><code>metadata</code>를 레코드마다 <code>deepcopy</code>합니다. 공유하면 레코드끼리 값이 섞이기 때문입니다.</li><li><code>created_at</code>이 없으면 현재 UTC 시각(ISO 형식)을 쓰고, <code>updated_at</code>은 같은 값으로 둡니다.</li><li>표제어 처리는 제공 함수 <code>lemmatize_for_bm25</code>가 합니다.</li></ul>
+  </div>
+
+  <div class="fn">
+    <div class="sig">group_entities(records, entities_per_record) → dict[str, EntityGroup]</div>
+    <p>레코드마다 뽑힌 엔티티 <code>(type, text)</code>를 정규화한 키로 묶습니다. 같은 엔티티가 여러 기억에 나오면 하나의 그룹에 <code>memory_id</code>를 모읍니다. 그룹의 타입과 표기는 처음 나온 것을 유지합니다. 이 그룹이 엔티티 저장소에 들어가 읽기 경로의 엔티티 가중(2.3)에 쓰입니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li>정규화는 제공 함수 <code>normalize_entity_text</code>(소문자, 공백 정리)를 씁니다.</li><li><code>entities_per_record</code>가 레코드보다 짧을 수 있습니다. 없는 쪽은 빈 목록으로 봅니다.</li></ul>
+  </div>
+</section>
+
+</div>
+</div></section>
+
+<section class="view band" id="v-lab-d2-mem-search"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">2일차 15:30–16:20 · 메모리 에이전트 2/3</div>
+  <h1>메모리 검색</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>이번 교시는 메모리의 <b>검색 경로</b>입니다. 질문이 오면 저장된 기억 가운데 무엇을 꺼내 모델에 넘길지 정합니다. 의미 검색, BM25, 엔티티 연결이라는 세 신호를 하나의 점수로 합치는 하이브리드 검색입니다.</p>
+  <p>검색 구성 비교 실습에서 BM25와 Dense를 결합한 방식을 메모리에 옮긴 것입니다. 그때는 순위로 합쳤고(RRF), 메모리는 점수를 0–1로 맞춰 더한다는 점이 다릅니다.</p>
+  <div class="map" aria-label="메모리 검색 노선도">
+<div class="hub">메모리 저장소 · 벡터 저장소(사실) + 엔티티 저장소 + 변경 이력</div>
+    <div style="--c:var(--blue)">
+      <p class="lname"><i></i>검색 경로 · <code>memory.search(query)</code></p>
+      <ol class="line seven">
+        <li><span class="dot"></span>질의 입력</li>
+        <li><span class="dot"></span>임베딩·엔티티 추출</li>
+        <li><span class="dot"></span>의미 검색 (넉넉히)</li>
+        <li><span class="dot me"></span>BM25 정규화<br><span class="tag">2.1</span> <span class="tag">2.2</span></li>
+        <li><span class="dot me"></span>엔티티 가중<br><span class="tag">2.3</span></li>
+        <li><span class="dot me"></span>점수 결합·순위<br><span class="tag">2.4</span></li>
+        <li><span class="dot"></span>상위 k개 반환</li>
+      </ol>
+    </div>
+    <div class="legend"><span><span class="k" style="background:var(--ink)"></span>채운 역: 이 실습에서 살펴볼 함수</span><span><span class="k" style="border:4px solid var(--mute)"></span>빈 역: 그 밖의 구성요소</span></div>
+  </div>
+<div style="margin-top:10px">
+<section id="task2" class="task" style="--c:var(--blue)">
+  <h2>Task 2 · 검색 경로</h2>
+  <div class="file">파일 <code>memlab/scoring.py</code></div>
+  <p>메모리의 <code>search</code>는 의미 검색 결과를 넉넉히(<code>max(4k, 60)</code>개) 가져온 뒤 세 신호를 더합니다. 의미 유사도, 0–1로 정규화한 BM25 점수, 엔티티 가중입니다. 1일차에 배운 하이브리드 검색이 메모리 시스템 안에서 어떻게 쓰이는지 보는 부분입니다.</p>
+
+  <div class="fn">
+    <div class="sig">get_bm25_params(num_terms: int) → (float, float)</div>
+    <p>질의의 표제어 개수에 따라 시그모이드의 <code>(midpoint, steepness)</code>를 고릅니다. 질의가 길수록 원점수가 커지므로 중간점을 옮깁니다.</p>
+    <table class="stack"><thead><tr><th>표제어 수</th><th>midpoint</th><th>steepness</th></tr></thead><tbody>
+      <tr><td>3 이하</td><td class="n">5.0</td><td class="n">0.7</td></tr><tr><td>4–6</td><td class="n">7.0</td><td class="n">0.6</td></tr><tr><td>7–9</td><td class="n">9.0</td><td class="n">0.5</td></tr><tr><td>10–15</td><td class="n">10.0</td><td class="n">0.5</td></tr><tr><td>16 이상</td><td class="n">12.0</td><td class="n">0.5</td></tr>
+    </tbody></table>
+  </div>
+
+  <div class="fn">
+    <div class="sig">normalize_bm25(raw: float, midpoint: float, steepness: float) → float</div>
+    <p>로지스틱 시그모이드 <code>1 / (1 + exp(−steepness · (raw − midpoint)))</code>로 BM25 원점수를 0–1로 바꿉니다. <code>raw = midpoint</code>이면 0.5입니다.</p>
+  </div>
+
+  <div class="fn">
+    <div class="sig">compute_entity_boosts(matches_per_entity) → dict[str, float]</div>
+    <p>질의에서 뽑은 엔티티마다 엔티티 저장소 검색 결과가 주어집니다. 유사도가 0.5 미만인 매치는 버립니다. 나머지 매치는 연결된 기억 각각에 <code>similarity × 0.5 × w</code>만큼 가중을 줍니다. <code>w = 1 / (1 + 0.001·(n − 1)²)</code>이고 <code>n</code>은 그 엔티티에 연결된 기억 수입니다. 너무 흔한 엔티티의 영향을 줄이는 항입니다. 한 기억이 여러 번 가중을 받으면 <b>최댓값</b>만 남깁니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li><code>n</code>은 최소 1로 둡니다. 연결 목록이 비어도 0으로 나누지 않게 하기 위해서입니다.</li><li>가중의 최댓값은 0.5입니다. 테스트가 이 상한을 확인합니다.</li></ul>
+  </div>
+
+  <div class="fn">
+    <div class="sig">score_and_rank(semantic_results, bm25_scores, entity_boosts, threshold, top_k) → list[dict]</div>
+    <p>의미 점수가 <code>threshold</code> 미만인 후보는 BM25나 엔티티 가중이 있어도 <b>먼저</b> 제외합니다. 남은 후보의 점수는 <code>(semantic + bm25 + boost) / max_possible</code>이고 1.0을 넘지 않게 자릅니다. <code>max_possible</code>은 켜진 신호에 따라 1.0에서 시작해 BM25 점수가 하나라도 있으면 +1.0, 엔티티 가중이 하나라도 있으면 +0.5입니다. 점수 내림차순으로 정렬해 상위 <code>top_k</code>개를 반환합니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li>후보의 id를 문자열로 맞춰 조회합니다. 신호마다 키 타입이 다를 수 있기 때문입니다.</li><li><code>id</code>가 없는 후보는 건너뜁니다.</li></ul>
+  </div>
+</section>
+
+</div>
+</div></section>
+
+<section class="view band" id="v-lab-d2-mem-eval"><div class="wrap">
+  <a class="back" href="#labs">← 실습 목록</a>
+  <div class="kicker">2일차 16:30–17:20 · 메모리 에이전트 3/3</div>
+  <h1>메모리 평가</h1>
+  <h2 style="margin-top:20px">개요</h2>
+  <p>이번 교시는 앞의 두 교시에 만든 메모리를 장기 대화 벤치마크 LoCoMo에서 평가합니다. 평가 체계 구축 실습의 Data·Model·System 평가를 장기 대화에 그대로 적용합니다.</p>
+  <p>이 실습이 묻는 질문은 하나입니다. <b>메모리 검색을 어떻게 설정해야 정확도와 비용이 맞는가.</b> Task 3에서 같은 질문 세트를 아래 구성으로 답하게 하고, 검색 수 <code>top_k</code>를 5·10·20으로 바꿔 가며 비교합니다.</p>
+  <table class="stack">
+    <thead><tr><th>구성</th><th>모델에 들어가는 것</th><th>이 구성이 보여주는 것</th></tr></thead>
+    <tbody>
+      <tr><td>근거 문맥</td><td>정답 근거 발화만 (<code>evidence</code>)</td><td>검색이 완벽할 때 생성기의 상한 (Model 평가)</td></tr>
+      <tr><td>의미 검색만</td><td>의미 유사도로 찾은 기억 상위 k개</td><td>가장 단순한 메모리 검색, 기준 설정</td></tr>
+      <tr><td>+ BM25</td><td>의미 + 키워드 점수로 찾은 기억</td><td>검색 구성 비교 실습의 하이브리드 검색을 메모리에 적용</td></tr>
+      <tr><td>+ 엔티티 가중</td><td>세 신호를 모두 합쳐 찾은 기억</td><td>Task 2를 전부 쓴 메모리 검색 (System 평가)</td></tr>
+    </tbody>
+  </table>
+  <div class="map" aria-label="메모리 평가 노선도">
+<div style="--c:var(--green)">
+      <p class="lname"><i></i>평가 · LoCoMo에서 검색 설정 비교</p>
+      <ol class="line four">
+        <li><span class="dot me"></span>평가셋 구성 (Data)<br><span class="tag">3.1</span></li>
+        <li><span class="dot me"></span>근거 문맥 구성 (Model)<br><span class="tag">3.2</span></li>
+        <li><span class="dot me"></span>LLM 채점 파싱<br><span class="tag">3.3</span></li>
+        <li><span class="dot me"></span>결과 집계 (System)<br><span class="tag">3.4</span></li>
+      </ol>
+    </div>
+    <div class="legend"><span><span class="k" style="background:var(--ink)"></span>채운 역: 이 실습에서 살펴볼 함수</span><span><span class="k" style="border:4px solid var(--mute)"></span>빈 역: 그 밖의 구성요소</span></div>
+  </div>
+<div style="margin-top:10px">
+<section id="task3" class="task" style="--c:var(--green)">
+  <h2>Task 3 · 평가</h2>
+  <div class="file">파일 <code>eval/locomo_eval.py</code> · 실행기 <code>eval/run_locomo.py</code>(제공)</div>
+  <p>LoCoMo는 두 화자가 수십 세션에 걸쳐 나눈 긴 대화 10개와, 각 대화에 대한 질문·정답·근거 발화 ID로 이루어진 벤치마크입니다. 질문은 category 1–5로 나뉘고, category 5(adversarial)는 정답 대신 오답 유도 답만 있어 기본으로 제외합니다. 실행기는 아래 함수들로 근거 문맥과 메모리 검색 구성들을 같은 질문 세트에서 돌리고 <code>results.json</code>을 씁니다.</p>
+<pre><button class="copy" type="button" data-copy="run">복사</button><code id="run">python -m eval.run_locomo --conversations 2 --per-conv 25 --signals semantic,bm25,entity --top-k 5,10,20 --seed 0</code></pre>
+
+  <div class="fn">
+    <div class="sig">build_eval_set(dataset, categories, per_conversation, seed) → (list[QA], dict)</div>
+    <p><b>Data 평가.</b> 지정한 category의 질문만 남기고, 정답이나 근거 발화가 없는 질문은 빼되 몇 개를 왜 뺐는지 두 번째 반환값에 기록합니다. 대화마다 <code>per_conversation</code>개를 <code>seed</code>로 고정해 뽑습니다. 같은 인자면 언제나 같은 세트가 나와야 비교가 성립합니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li>대화마다 <code>random.Random(seed)</code>를 새로 만들면 대화 순서에 영향받지 않습니다.</li></ul>
+  </div>
+
+  <div class="fn">
+    <div class="sig">evidence_context(conversation, evidence_ids) → str</div>
+    <p><b>Model 평가.</b> <code>"D1:3"</code> 형식의 발화 ID로 해당 발화를 찾아 <code>[세션 날짜] 화자: 문장</code> 한 줄씩 이어 붙입니다. 세션 날짜는 <code>session_N_date_time</code>에 있습니다. 대화에 없는 ID는 건너뜁니다. 이 문맥으로 답하게 하면 검색 오류를 뺀 생성기만의 성능이 나옵니다.</p>
+  </div>
+
+  <div class="fn">
+    <div class="sig">parse_judgment(response: str) → bool</div>
+    <p>LLM 채점기(프롬프트 제공)는 <code>{"label": "CORRECT"}</code> 또는 <code>"WRONG"</code>을 냅니다. 코드 블록과 대소문자 차이를 견디게 파싱하고, 읽을 수 없는 응답은 오답으로 셉니다. 정답 비율을 J 점수라고 부릅니다.</p>
+  </div>
+
+  <div class="fn">
+    <div class="sig">summarize(records) → dict</div>
+    <p><b>System 평가.</b> 질문별 실행 기록을 구성(신호 조합 × top_k)별로 묶어 다음을 계산합니다. 전체와 category별 J 점수, 검색 지연과 전체 지연의 p50·p95, 질문당 평균 컨텍스트 토큰, 질문당 평균 LLM 호출 수입니다.</p>
+    <div class="hint">코드에서 볼 곳</div>
+    <ul><li>백분위는 정렬 후 최근접 순위로 계산합니다: <code>sorted(x)[ceil(p·n) − 1]</code>. 테스트도 이 정의를 씁니다.</li><li>검색이 없는 근거 문맥 구성의 검색 지연은 0이 아니라 빈 값으로 둡니다.</li></ul>
+  </div>
+</section>
+</div>
+</div></section>
+
+<!-- ============ MATERIALS ============ -->
+<section class="view band" id="v-materials"><div class="wrap">
+  <h1>자료</h1>
+  <h2 style="margin-top:24px">이론 자료</h2>
+  <table class="stack">
+    <thead><tr><th>구분</th><th>자료</th></tr></thead>
+    <tbody>
+      <tr><td>1일차</td><td>RAG 강의 슬라이드, TF-IDF·BM25·역색인·Dense 검색·IR 지표 데모, Cross-Encoder, RAG-Sequence 디코딩, 근사 최근접 탐색 요약</td></tr>
+      <tr><td>2일차</td><td>Advanced RAG·Agentic RAG 평가 슬라이드, 메모리 에이전트 슬라이드</td></tr>
+    </tbody>
+  </table>
+  <h2>실습 코드</h2>
+  <table class="stack">
+    <thead><tr><th>실습</th><th>파일</th></tr></thead>
+    <tbody>
+      <tr><td>1일차 13:30–14:30</td><td><code>1. Llama_index.ipynb</code></td></tr>
+      <tr><td>1일차 15:30–16:30</td><td><code>2. RAG.ipynb</code>, <code>city_short.txt</code>, <code>city.txt</code></td></tr>
+      <tr><td>2일차 10:30</td><td><code>workshop_s1_rag_baseline</code> 축약본 + 평가 셀</td></tr>
+      <tr><td>2일차 11:30</td><td><code>workshop_s2_retrieval</code></td></tr>
+      <tr><td>2일차 13:30</td><td><code>workshop_s3_agentic</code></td></tr>
+      <tr><td>2일차 14:30–16:30</td><td><code>memlab</code> 메모리 코드와 평가 실행기</td></tr>
+    </tbody>
+  </table>
+  <h2>데이터</h2>
+  <table class="stack">
+    <thead><tr><th>데이터</th><th>규모</th><th>쓰는 곳</th></tr></thead>
+    <tbody>
+      <tr><td>Paul Graham 에세이</td><td>문서 1개</td><td>LlamaIndex 색인, Query Engine</td></tr>
+      <tr><td>Wikipedia 도시 문서</td><td>도시 100개</td><td>RAG 구축, RAG 설정 비교</td></tr>
+      <tr><td>MultiHop-RAG</td><td>뉴스 기사 300건, 질의 42개 (여러 기사 근거 37개, 답할 수 없는 질의 5개)</td><td>2일차 RAG 실습</td></tr>
+      <tr><td>LoCoMo</td><td>장기 대화 10개 (CC BY-NC 4.0)</td><td>메모리 평가</td></tr>
+    </tbody>
+  </table>
+  <h2>환경</h2>
+  <p>실습에는 conda 환경과 OpenAI API 키가 필요합니다.</p>
+</div></section>
+
+</main>
+
+<footer class="band"><div class="wrap">POSTECH 한욱신 교수 연구팀 · 메모리 실습 코드는 Mem0(Apache-2.0)를 바탕으로 하며, 평가 데이터는 LoCoMo(CC BY-NC 4.0)입니다.</div></footer>
+
+<script>
+{
+  const views = [...document.querySelectorAll('.view')];
+  const navs = [...document.querySelectorAll('.scroll a')];
+  function show() {
+    let h = location.hash.slice(1) || 'home';
+    let el = document.getElementById('v-' + h);
+    if (!el) { h = 'home'; el = document.getElementById('v-home'); }
+    for (const v of views) v.classList.toggle('on', v === el);
+    const group = h.startsWith('lab-') ? 'labs' : h;
+    for (const a of navs) { if (a.dataset.v === group) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', show);
+  show();
+  for (const b of document.querySelectorAll('.copy')) {
+    b.addEventListener('click', async () => {
+      const t = document.getElementById(b.dataset.copy);
+      try { await navigator.clipboard.writeText(t.textContent); b.textContent = '복사됨'; }
+      catch (e) { b.textContent = '복사 실패'; }
+      setTimeout(() => { b.textContent = '복사'; }, 1500);
+    });
+  }
+}
+</script>
+</body>
+</html>
