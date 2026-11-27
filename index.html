@@ -207,9 +207,9 @@ html{scroll-padding-top:72px}
     <a class="card" href="#lab-d2-eval" style="--c:var(--blue)"><span class="t">2일차 10:30</span><b>평가 체계 구축</b><span>MultiHop-RAG에서 Data·Model·System을 나눠 평가하는 틀을 세웁니다.</span><span class="topics"><span>Recall@5</span><span>근거 제공 평가</span><span>LLM 채점</span></span></a>
     <a class="card" href="#lab-d2-search" style="--c:var(--blue)"><span class="t">2일차 11:30</span><b>검색 구성 비교</b><span>검색 단위와 방식을 하나씩 바꿔 42개 질의로 비교합니다.</span><span class="topics"><span>BM25·Dense</span><span>RRF</span><span>LLM Reranker</span></span></a>
     <a class="card" href="#lab-d2-agent" style="--c:var(--blue)"><span class="t">2일차 13:30</span><b>재검색 Agent</b><span>근거가 부족할 때 다시 찾는 흐름을 LangGraph로 구현합니다.</span><span class="topics"><span>LangGraph</span><span>재검색 정책</span></span></a>
-    <a class="card" href="#lab-d2-mem-write" style="--c:var(--red)"><span class="t">2일차 14:30</span><b>메모리 쓰기</b><span>대화에서 기억할 사실을 골라 중복 없이 저장하고 엔티티로 연결합니다.</span><span class="topics"><span>사실 추출</span><span>해시 중복 제거</span><span>엔티티 연결</span></span></a>
-    <a class="card" href="#lab-d2-mem-search" style="--c:var(--red)"><span class="t">2일차 15:30</span><b>메모리 검색</b><span>의미·키워드·엔티티 세 신호를 합쳐 꺼낼 기억을 고릅니다.</span><span class="topics"><span>BM25 정규화</span><span>엔티티 가중</span><span>점수 결합</span></span></a>
-    <a class="card" href="#lab-d2-mem-eval" style="--c:var(--red)"><span class="t">2일차 16:30</span><b>메모리 평가</b><span>장기 대화에서 검색 설정별 정확도·지연·토큰을 비교해 운영 설정을 고릅니다.</span><span class="topics"><span>LoCoMo</span><span>근거 문맥</span><span>설정 비교</span></span></a>
+    <a class="card" href="#lab-d2-mem-write" style="--c:var(--blue)"><span class="t">2일차 14:30</span><b>메모리 쓰기</b><span>대화에서 기억할 사실을 골라 중복 없이 저장하고 엔티티로 연결합니다.</span><span class="topics"><span>사실 추출</span><span>해시 중복 제거</span><span>엔티티 연결</span></span></a>
+    <a class="card" href="#lab-d2-mem-search" style="--c:var(--blue)"><span class="t">2일차 15:30</span><b>메모리 검색</b><span>의미·키워드·엔티티 세 신호를 합쳐 꺼낼 기억을 고릅니다.</span><span class="topics"><span>BM25 정규화</span><span>엔티티 가중</span><span>점수 결합</span></span></a>
+    <a class="card" href="#lab-d2-mem-eval" style="--c:var(--blue)"><span class="t">2일차 16:30</span><b>메모리 평가</b><span>장기 대화에서 검색 설정별 정확도·지연·토큰을 비교해 운영 설정을 고릅니다.</span><span class="topics"><span>LoCoMo</span><span>근거 문맥</span><span>설정 비교</span></span></a>
   </div>
 </div></section>
 
@@ -482,23 +482,22 @@ html{scroll-padding-top:72px}
   <p>세 교시에 걸쳐 메모리 계층의 핵심 함수를 코드로 따라가며 실행합니다. 이번 교시는 <b>쓰기 경로</b>입니다. 대화가 들어오면 무엇을 새로 기억하고, 이미 아는 것은 어떻게 걸러내고, 기억끼리 어떻게 연결할지를 다룹니다.</p>
   <p>실습 코드는 오픈소스 메모리 계층에서 실습에 필요한 부분만 떼어 낸 <code>memlab</code> 패키지입니다. LLM·임베딩·벡터 저장소 호출, 추출 프롬프트, 엔티티 추출(spaCy), BM25용 표제어 처리도 함께 들어 있습니다. 아래 함수 카드는 각 경로에서 <b>판단이 들어가는 부분</b>입니다. 어떤 기억을 새로 저장할지, 여러 신호를 어떻게 하나의 점수로 합칠지, 그리고 그 결과를 어떻게 평가할지를 코드와 출력으로 확인합니다.</p>
   <div class="map" aria-label="메모리 쓰기 노선도">
-<div style="--c:var(--red)">
+<div style="--c:var(--blue)">
       <p class="lname"><i></i>쓰기 경로 · <code>memory.add(messages)</code></p>
       <ol class="line seven">
         <li><span class="dot"></span>대화 입력</li>
-        <li><span class="dot me"></span>기존 메모리 조회<br><span class="tag">1.1</span></li>
+        <li><span class="dot"></span>기존 메모리 조회<br><span class="tag">1.1</span></li>
         <li><span class="dot"></span>LLM 사실 추출</li>
-        <li><span class="dot me"></span>응답 파싱<br><span class="tag">1.2</span></li>
+        <li><span class="dot"></span>응답 파싱<br><span class="tag">1.2</span></li>
         <li><span class="dot"></span>일괄 임베딩</li>
-        <li><span class="dot me"></span>중복 제거·레코드<br><span class="tag">1.3</span></li>
-        <li><span class="dot me"></span>엔티티 연결<br><span class="tag">1.4</span></li>
+        <li><span class="dot"></span>중복 제거·레코드<br><span class="tag">1.3</span></li>
+        <li><span class="dot"></span>엔티티 연결<br><span class="tag">1.4</span></li>
       </ol>
     </div>
     <div class="hub">메모리 저장소 · 벡터 저장소(사실) + 엔티티 저장소 + 변경 이력</div>
-    <div class="legend"><span><span class="k" style="background:var(--ink)"></span>채운 역: 이 실습에서 살펴볼 함수</span><span><span class="k" style="border:4px solid var(--mute)"></span>빈 역: 그 밖의 구성요소</span></div>
-  </div>
+      </div>
 <div style="margin-top:10px">
-<section id="task1" class="task" style="--c:var(--red)">
+<section id="task1" class="task" style="--c:var(--blue)">
   <h2>Task 1 · 쓰기 경로</h2>
   <div class="file">파일 <code>memlab/write.py</code></div>
   <p>메모리의 <code>add</code>는 LLM을 한 번만 부릅니다. 새 대화와 비슷한 기존 기억 10개를 함께 보여 주고, 새로 기억할 사실만 JSON으로 받습니다. 그 뒤의 처리는 모두 코드가 합니다.</p>
@@ -550,14 +549,13 @@ html{scroll-padding-top:72px}
         <li><span class="dot"></span>질의 입력</li>
         <li><span class="dot"></span>임베딩·엔티티 추출</li>
         <li><span class="dot"></span>의미 검색 (넉넉히)</li>
-        <li><span class="dot me"></span>BM25 정규화<br><span class="tag">2.1</span> <span class="tag">2.2</span></li>
-        <li><span class="dot me"></span>엔티티 가중<br><span class="tag">2.3</span></li>
-        <li><span class="dot me"></span>점수 결합·순위<br><span class="tag">2.4</span></li>
+        <li><span class="dot"></span>BM25 정규화<br><span class="tag">2.1</span> <span class="tag">2.2</span></li>
+        <li><span class="dot"></span>엔티티 가중<br><span class="tag">2.3</span></li>
+        <li><span class="dot"></span>점수 결합·순위<br><span class="tag">2.4</span></li>
         <li><span class="dot"></span>상위 k개 반환</li>
       </ol>
     </div>
-    <div class="legend"><span><span class="k" style="background:var(--ink)"></span>채운 역: 이 실습에서 살펴볼 함수</span><span><span class="k" style="border:4px solid var(--mute)"></span>빈 역: 그 밖의 구성요소</span></div>
-  </div>
+      </div>
 <div style="margin-top:10px">
 <section id="task2" class="task" style="--c:var(--blue)">
   <h2>Task 2 · 검색 경로</h2>
@@ -612,19 +610,18 @@ html{scroll-padding-top:72px}
     </tbody>
   </table>
   <div class="map" aria-label="메모리 평가 노선도">
-<div style="--c:var(--green)">
+<div style="--c:var(--blue)">
       <p class="lname"><i></i>평가 · LoCoMo에서 검색 설정 비교</p>
       <ol class="line four">
-        <li><span class="dot me"></span>평가셋 구성 (Data)<br><span class="tag">3.1</span></li>
-        <li><span class="dot me"></span>근거 문맥 구성 (Model)<br><span class="tag">3.2</span></li>
-        <li><span class="dot me"></span>LLM 채점 파싱<br><span class="tag">3.3</span></li>
-        <li><span class="dot me"></span>결과 집계 (System)<br><span class="tag">3.4</span></li>
+        <li><span class="dot"></span>평가셋 구성 (Data)<br><span class="tag">3.1</span></li>
+        <li><span class="dot"></span>근거 문맥 구성 (Model)<br><span class="tag">3.2</span></li>
+        <li><span class="dot"></span>LLM 채점 파싱<br><span class="tag">3.3</span></li>
+        <li><span class="dot"></span>결과 집계 (System)<br><span class="tag">3.4</span></li>
       </ol>
     </div>
-    <div class="legend"><span><span class="k" style="background:var(--ink)"></span>채운 역: 이 실습에서 살펴볼 함수</span><span><span class="k" style="border:4px solid var(--mute)"></span>빈 역: 그 밖의 구성요소</span></div>
-  </div>
+      </div>
 <div style="margin-top:10px">
-<section id="task3" class="task" style="--c:var(--green)">
+<section id="task3" class="task" style="--c:var(--blue)">
   <h2>Task 3 · 평가</h2>
   <div class="file">파일 <code>eval/locomo_eval.py</code> · 실행기 <code>eval/run_locomo.py</code>(제공)</div>
   <p>LoCoMo는 두 화자가 수십 세션에 걸쳐 나눈 긴 대화 10개와, 각 대화에 대한 질문·정답·근거 발화 ID로 이루어진 벤치마크입니다. 질문은 category 1–5로 나뉘고, category 5(adversarial)는 정답 대신 오답 유도 답만 있어 기본으로 제외합니다. 실행기는 아래 함수들로 근거 문맥과 메모리 검색 구성들을 같은 질문 세트에서 돌리고 <code>results.json</code>을 씁니다.</p>
